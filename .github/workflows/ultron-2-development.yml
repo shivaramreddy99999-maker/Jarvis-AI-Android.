@@ -1,0 +1,76 @@
+name: ULTRON 2.0 Development Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/ultron-2-development.yml"
+      - "JARVIS_AI_Android_v1_1_Source.zip"
+
+permissions:
+  contents: read
+
+jobs:
+  baseline-and-source-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Extract Android source
+        run: |
+          mkdir -p extracted
+          unzip -q JARVIS_AI_Android_v1_1_Source.zip -d extracted
+          PROJECT_DIR="$(dirname "$(find extracted -name settings.gradle.kts -print -quit)")"
+          test -n "$PROJECT_DIR"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Project located at: $PROJECT_DIR"
+          find "$PROJECT_DIR/app/src" -maxdepth 5 -type f | sort | tee source-inventory.txt
+
+      - name: Apply known compatibility fixes
+        run: |
+          find extracted -name activity_main.xml -exec sed -i 's/android:hintTextColor/android:textColorHint/g' {} +
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          for p in Path("extracted").glob("**/res/values/strings.xml"):
+              s = p.read_text()
+              updated, n = re.subn(r'(<string\s+name="app_name"[^>]*>).*?(</string>)', r'\1ULTRON\2', s, count=1, flags=re.S)
+              if n:
+                  p.write_text(updated)
+          for p in Path("extracted").glob("**/app/build.gradle.kts"):
+              s = p.read_text()
+              if "sourceCompatibility" not in s:
+                  s = s.replace("android {", "android {\n    compileOptions {\n        sourceCompatibility = JavaVersion.VERSION_17\n        targetCompatibility = JavaVersion.VERSION_17\n    }", 1)
+              p.write_text(s)
+          PY
+
+      - name: Build baseline debug APK
+        run: |
+          cd "$PROJECT_DIR"
+          gradle assembleDebug
+          APK="$(find app/build/outputs/apk/debug -name '*.apk' -type f -print -quit)"
+          test -n "$APK"
+          mkdir -p "$GITHUB_WORKSPACE/output"
+          cp "$APK" "$GITHUB_WORKSPACE/output/Ultron-2.0-dev-baseline.apk"
+
+      - name: Package extracted source for implementation review
+        run: |
+          cd extracted
+          zip -qr "$GITHUB_WORKSPACE/output/ultron-2.0-source-review.zip" .
+
+      - name: Upload development artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ULTRON-2.0-Development-Build
+          path: output/*
+          if-no-files-found: error
+          retention-days: 30
