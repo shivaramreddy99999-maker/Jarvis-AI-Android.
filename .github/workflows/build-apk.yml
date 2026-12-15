@@ -29,7 +29,7 @@ jobs:
           files = list(Path("extracted").glob("**/res/values/strings.xml"))
           for path in files:
               source = path.read_text()
-              updated, count = re.subn(r'(<string\\s+name=["\\']app_name["\\'][^>]*>).*?(</string>)', r'\\1ULTRON\\2', source, count=1, flags=re.S)
+              updated, count = re.subn(r'(<string\s+name="app_name"[^>]*>).*?(</string>)', r'\1ULTRON\2', source, count=1, flags=re.S)
               if count:
                   path.write_text(updated)
                   print(f"Set launcher name to ULTRON in {path}")
