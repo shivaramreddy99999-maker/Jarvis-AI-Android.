@@ -53,6 +53,142 @@ jobs:
               p.write_text(s)
           PY
 
+
+      - name: Implement ULTRON 2.0 foreground voice and app actions
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          roots = list(Path("extracted").glob("**/app/src/main"))
+          if not roots:
+              raise SystemExit("Android app source directory not found")
+          root = roots[0]
+          main = root / "java/com/jarvisai/mobile/MainActivity.kt"
+          source = main.read_text()
+
+          marker = '        val lower = command.lowercase(Locale.ROOT)\n'
+          wake = marker + '''        // Wake phrase is recognized only while the user has started foreground listening.
+                  if (lower == "hey ultron" || lower == "hey ultra") {
+                      reply("I'm listening. What can I do for you?")
+                      return
+                  }
+                  if (lower.startsWith("hey ultron ") || lower.startsWith("hey ultra ")) {
+                      val remainder = command.substringAfter(" ", "").substringAfter(" ", "").trim()
+                      if (remainder.isNotBlank()) {
+                          handleCommand(remainder)
+                      } else reply("I'm listening.")
+                      return
+                  }
+          '''
+          if "Wake phrase is recognized only while" not in source:
+              if marker not in source: raise SystemExit("Command handler insertion point not found")
+              source = source.replace(marker, wake, 1)
+
+          branch_marker = '        when {\n            lower.contains("open whatsapp")'
+          branches = '''        when {
+                      lower.startsWith("play ") && (lower.contains("spotify") || lower.contains("on spotify")) ->
+                          openSpotifySearch(command)
+                      lower.startsWith("spotify search ") ->
+                          openSpotifySearch(command.substringAfter("spotify search "))
+                      lower.startsWith("search youtube for ") ->
+                          openYouTubeSearch(command.substringAfter("search youtube for "))
+                      lower.startsWith("youtube search ") ->
+                          openYouTubeSearch(command.substringAfter("youtube search "))
+                      lower.startsWith("call ") ->
+                          confirmDial(command.substringAfter("call ").trim())
+                      lower.contains("open whatsapp")'''
+          if "openSpotifySearch(command)" not in source:
+              if branch_marker not in source: raise SystemExit("Command routing insertion point not found")
+              source = source.replace(branch_marker, branches, 1)
+
+          method_marker = '    private fun launchApp(packageName: String, appName: String) {'
+          methods = '''    private fun openSpotifySearch(command: String) {
+                  val query = command
+                      .replace(Regex("(?i)^play\\\\s+"), "")
+                      .replace(Regex("(?i)\\\\s+(on\\\\s+)?spotify$"), "")
+                      .replace(Regex("(?i)^spotify\\\\s+search\\\\s+"), "")
+                      .trim()
+                  if (query.isBlank()) {
+                      launchApp("com.spotify.music", "Spotify")
+                      return
+                  }
+                  val intent = Intent(Intent.ACTION_VIEW, Uri.parse("spotify:search:" + Uri.encode(query))).apply {
+                      setPackage("com.spotify.music")
+                  }
+                  try {
+                      startActivity(intent)
+                      reply("Searching Spotify for $query.")
+                  } catch (_: Exception) {
+                      try {
+                          startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://open.spotify.com/search/" + Uri.encode(query))))
+                          reply("Opening Spotify search in your browser.")
+                      } catch (_: Exception) {
+                          reply("Spotify could not be opened. Please install Spotify.")
+                      }
+                  }
+              }
+
+              private fun openYouTubeSearch(rawQuery: String) {
+                  val query = rawQuery.trim()
+                  if (query.isBlank()) {
+                      launchApp("com.google.android.youtube", "YouTube")
+                      return
+                  }
+                  try {
+                      startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(query))))
+                      reply("Searching YouTube for $query.")
+                  } catch (_: Exception) {
+                      reply("YouTube could not be opened.")
+                  }
+              }
+
+              private fun confirmDial(rawNumber: String) {
+                  val number = rawNumber.replace(Regex("[^+0-9]"), "")
+                  if (number.length < 3) {
+                      reply("Please say call followed by a phone number. I will open the dialer so you can review and place the call.")
+                      return
+                  }
+                  AlertDialog.Builder(this)
+                      .setTitle("Confirm phone call")
+                      .setMessage("Open the phone dialer with this number?\\n\\n$number")
+                      .setNegativeButton("Cancel") { _, _ -> reply("Call cancelled.") }
+                      .setPositiveButton("Open dialer") { _, _ ->
+                          try {
+                              startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(number))))
+                              reply("Dialer opened. Review the number and tap Call when you're ready.")
+                          } catch (_: Exception) {
+                              reply("The phone dialer could not be opened.")
+                          }
+                      }
+                      .show()
+              }
+
+          ''' + method_marker
+          if "private fun openSpotifySearch" not in source:
+              if method_marker not in source: raise SystemExit("Method insertion point not found")
+              source = source.replace(method_marker, methods, 1)
+
+          source = source.replace("JARVIS: Version 1.1 ready.", "ULTRON: Version 2.0 development build ready.")
+          source = source.replace("JARVIS: ", "ULTRON: ")
+          source = source.replace("JARVIS AI", "ULTRON")
+          source = source.replace("I'm ready.", "ULTRON is ready.")
+          source = source.replace("tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, \"jarvis_reply\")",
+                                  "tts?.setPitch(0.78f)\n        tts?.setSpeechRate(0.88f)\n        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, \"ultron_reply\")")
+          main.write_text(source)
+
+          manifest = root / "AndroidManifest.xml"
+          m = manifest.read_text().replace('android:label="JARVIS AI"', 'android:label="ULTRON"')
+          manifest.write_text(m)
+
+          layout = root / "res/layout/activity_main.xml"
+          if layout.exists():
+              ui = layout.read_text().replace('android:text="JARVIS AI"', 'android:text="ULTRON"')
+              ui = ui.replace('Your personal mobile operator · v1.1', 'Your personal mobile operator · v2.0')
+              ui = ui.replace('Type a command...', 'Try: Hey ULTRON, play music on Spotify, search YouTube, call 1234567890')
+              layout.write_text(ui)
+          print("Applied ULTRON 2.0 foreground command and app-integration updates.")
+          PY
+
       - name: Build baseline debug APK
         run: |
           cd "$PROJECT_DIR"
