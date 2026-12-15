@@ -41,10 +41,10 @@ jobs:
               raise SystemExit("Could not find app/build.gradle.kts")
           for path in candidates:
               source = path.read_text()
-              android = re.search(r'(?m)^android\\s*\\{', source)
+              android = re.search(r'android\\s*\\{', source)
               if not android:
-                  raise SystemExit(f"Could not find android {{ }} block in {path}")
-              block = re.search(r'(?s)compileOptions\\s*\\{.*?\\}', source)
+                  raise SystemExit(f"Could not find android block in {path}")
+              block = re.search(r'compileOptions\\s*\\{.*?\\}', source, re.S)
               config = """compileOptions {
                   sourceCompatibility = JavaVersion.VERSION_17
                   targetCompatibility = JavaVersion.VERSION_17
