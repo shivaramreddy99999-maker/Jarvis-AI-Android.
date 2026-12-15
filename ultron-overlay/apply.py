@@ -297,3 +297,14 @@ if service.exists():
 print("Financial privacy hardening applied: Accessibility Service removed; no cross-app screen reading or text injection.")
 
 print("ULTRON 2.1 foreground wake service integrated.")
+
+
+# Installable side-by-side test build: use a distinct package ID so an older
+# ULTRON/JARVIS debug build with a different signing key cannot block installation.
+gradle_file = root.parent.parent / "build.gradle.kts"
+gradle_text = gradle_file.read_text()
+gradle_text = re.sub(r'applicationId\\s*=\\s*"[^"]+"', 'applicationId = "com.jarvisai.mobile.ultrontest"', gradle_text, count=1)
+gradle_text = re.sub(r'versionCode\\s*=\\s*\\d+', 'versionCode = 3', gradle_text, count=1)
+gradle_text = re.sub(r'versionName\\s*=\\s*"[^"]+"', 'versionName = "1.2-test"', gradle_text, count=1)
+gradle_file.write_text(gradle_text)
+print("Separate-install test package configured: com.jarvisai.mobile.ultrontestest")
