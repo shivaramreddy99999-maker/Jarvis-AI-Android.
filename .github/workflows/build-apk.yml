@@ -14,11 +14,7 @@ jobs:
     steps:
       - name: Checkout project
         uses: actions/checkout@v4
-  
-      - name: Fix Android XML attribute
-        run: |
-          find extracted -name activity_main.xml -exec sed -i 's/android:hintTextColor/android:textColorHint/g' {} +
-          
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
@@ -30,6 +26,10 @@ jobs:
           mkdir extracted
           unzip -q JARVIS_AI_Android_v1_1_Source.zip -d extracted
           find extracted -name settings.gradle.kts
+
+      - name: Fix Android XML attribute
+        run: |
+          find extracted -name activity_main.xml -exec sed -i 's/android:hintTextColor/android:textColorHint/g' {} +
 
       - name: Build APK
         run: |
