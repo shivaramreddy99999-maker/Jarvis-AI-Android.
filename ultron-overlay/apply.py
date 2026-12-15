@@ -313,3 +313,63 @@ for i, line in enumerate(gradle_lines):
         gradle_lines[i] = '        versionName = "1.2-test"'
 gradle_file.write_text("\n".join(gradle_lines) + "\n")
 print("Separate-install test package configured: com.jarvisai.mobile.ultrontest")
+
+
+# ULTRON voice command handoff fix.
+activity = root / "java/com/jarvisai/mobile/MainActivity.kt"
+a = activity.read_text()
+if "ultronCommandReceiver" not in a:
+    a = a.replace(
+        "import android.content.Intent\n",
+        "import android.content.Intent\nimport android.content.BroadcastReceiver\nimport android.content.IntentFilter\n"
+    )
+    a = a.replace(
+        "    private lateinit var chatLog: TextView\n",
+        """    private val ultronCommandReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            val command = intent?.getStringExtra("ultron_voice_command") ?: return
+            runOnUiThread {
+                appendLine("YOU (voice): $command")
+                handleCommand(command)
+            }
+        }
+    }
+    private var ultronReceiverRegistered = false
+    private lateinit var chatLog: TextView
+"""
+    )
+    a = a.replace(
+        """    override fun onPause() {
+        // The user-started microphone foreground service continues with its visible notification.
+        super.onPause()
+    }""",
+        """    override fun onResume() {
+        super.onResume()
+        if (!ultronReceiverRegistered) {
+            ContextCompat.registerReceiver(
+                this, ultronCommandReceiver,
+                IntentFilter(UltronVoiceService.ACTION_COMMAND),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            ultronReceiverRegistered = true
+        }
+    }
+
+    override fun onPause() {
+        if (ultronReceiverRegistered) {
+            unregisterReceiver(ultronCommandReceiver)
+            ultronReceiverRegistered = false
+        }
+        super.onPause()
+    }"""
+    )
+    activity.write_text(a)
+
+manifest = root / "AndroidManifest.xml"
+m = manifest.read_text()
+m = m.replace(
+    'android:name=".MainActivity"\n            android:exported="true"',
+    'android:name=".MainActivity"\n            android:exported="true"\n            android:launchMode="singleTop"'
+)
+manifest.write_text(m)
+print("ULTRON command handoff receiver and singleTop activity configured.")
