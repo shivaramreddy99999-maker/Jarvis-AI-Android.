@@ -373,3 +373,94 @@ m = m.replace(
 )
 manifest.write_text(m)
 print("ULTRON command handoff receiver and singleTop activity configured.")
+
+
+# ULTRON command reliability patch: visible feedback, safe intent launching,
+# and natural WhatsApp-to-self phrasing. No Accessibility service is added.
+activity = root / "java/com/jarvisai/mobile/MainActivity.kt"
+source = activity.read_text()
+
+# Make every Send tap visibly acknowledge the command and surface failures.
+old_submit = """    private fun submitCommand() {
+        val command = commandInput.text.toString().trim()
+        if (command.isEmpty()) return
+        commandInput.setText("")
+        appendLine("YOU: $command")
+        handleCommand(command)
+    }"""
+new_submit = """    private fun submitCommand() {
+        val command = commandInput.text.toString().trim()
+        if (command.isEmpty()) {
+            Toast.makeText(this, "Type a command first.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        commandInput.setText("")
+        appendLine("YOU: $command")
+        status.text = "Processing: $command"
+        try {
+            handleCommand(command)
+        } catch (e: Exception) {
+            status.text = "Command failed"
+            appendLine("ULTRON: I couldn't complete that command (" + e.javaClass.simpleName + ").")
+            Toast.makeText(this, "ULTRON command failed. Please try again.", Toast.LENGTH_LONG).show()
+        }
+    }"""
+if old_submit in source:
+    source = source.replace(old_submit, new_submit, 1)
+
+# Accept natural phrasing such as "send hi to myself on WhatsApp".
+marker = '        // WhatsApp drafts are handed to WhatsApp only after explicit user approval.\n'
+natural = """        val selfWhatsApp = Regex("(?i)^(?:send|message)\\\\s+(.+?)\\\\s+to\\\\s+(?:myself|me)\\\\s+(?:on\\\\s+)?whatsapp$").find(command.trim())
+        if (selfWhatsApp != null) {
+            confirmWhatsAppDraft(selfWhatsApp.groupValues[1].trim())
+            return
+        }
+
+"""
+if "val selfWhatsApp = Regex" not in source and marker in source:
+    source = source.replace(marker, natural + marker, 1)
+
+# Launch target apps via a package-scoped launcher intent, with a clear visible result.
+start = source.find('    private fun launchApp(packageName: String, appName: String) {')
+end = source.find('    private fun reply(message: String) {', start)
+if start >= 0 and end > start:
+    launch = """    private fun launchApp(packageName: String, appName: String) {
+        try {
+            val launch = packageManager.getLaunchIntentForPackage(packageName)
+                ?: Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(packageName)
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(launch)
+            status.text = "Opening $appName"
+            appendLine("ULTRON: Opening $appName.")
+            speak("Opening $appName")
+        } catch (e: Exception) {
+            status.text = "$appName could not be opened"
+            reply("$appName could not be opened. Check that it is installed and enabled.")
+        }
+    }
+
+"""
+    source = source[:start] + launch + source[end:]
+
+activity.write_text(source)
+
+# Explicit package visibility for the supported apps; this is not broad package access.
+manifest = root / "AndroidManifest.xml"
+m = manifest.read_text()
+if '<queries>' not in m:
+    query_block = """    <queries>
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
+        <package android:name="com.spotify.music" />
+        <package android:name="com.google.android.youtube" />
+        <package android:name="com.android.chrome" />
+    </queries>
+"""
+    m = m.replace('    <application', query_block + '    <application', 1)
+else:
+    for package in ["com.whatsapp", "com.whatsapp.w4b", "com.spotify.music", "com.google.android.youtube", "com.android.chrome"]:
+        tag = f'<package android:name="{package}" />'
+        if tag not in m:
+            m = m.replace('    </queries>', '        ' + tag + '\\n    </queries>', 1)
+manifest.write_text(m)
+print("ULTRON command reliability patch applied; Accessibility remains disabled.")
