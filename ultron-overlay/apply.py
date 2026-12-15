@@ -3,9 +3,13 @@ import sys
 root = Path(sys.argv[1]) / "app/src/main"
 main = root / "java/com/jarvisai/mobile/MainActivity.kt"
 s = main.read_text()
-old = '        appendLine("ULTRON: Version 2.0 development build ready. Try \\'Open YouTube\\', \\'WhatsApp message hello\\', \\'tap Settings\\', or \\'type hello\\'.")'
-if old in s:
-    s = s.replace(old, '        appendLine("ULTRON 2.1: Tap Start listening to enable locked-screen wake listening. Say Hey ULTRON, then your command.")\n        handleVoiceIntent(intent)', 1)
+lines = s.splitlines()
+for i, line in enumerate(lines):
+    if "Version 2.0 development build ready." in line:
+        lines[i] = '        appendLine("ULTRON 2.1: Tap Start listening to enable locked-screen wake listening. Say Hey ULTRON, then your command.")'
+        lines.insert(i + 1, "        handleVoiceIntent(intent)")
+        break
+s = "\n".join(lines) + "\n"
 a = s.index("    private fun toggleListening() {")
 b = s.index("    private fun startListeningOnce()", a)
 block = """    private fun toggleListening() {
