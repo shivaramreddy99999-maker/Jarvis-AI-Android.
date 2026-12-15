@@ -21,6 +21,19 @@ jobs:
         run: |
           mkdir extracted
           unzip -q JARVIS_AI_Android_v1_1_Source.zip -d extracted
+      - name: Set app name to ULTRON
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          files = list(Path("extracted").glob("**/res/values/strings.xml"))
+          for path in files:
+              source = path.read_text()
+              updated, count = re.subn(r'(<string\\s+name=["\\']app_name["\\'][^>]*>).*?(</string>)', r'\\1ULTRON\\2', source, count=1, flags=re.S)
+              if count:
+                  path.write_text(updated)
+                  print(f"Set launcher name to ULTRON in {path}")
+          PY
       - name: Fix Android XML attribute
         run: |
           find extracted -name activity_main.xml -exec sed -i 's/android:hintTextColor/android:textColorHint/g' {} +
