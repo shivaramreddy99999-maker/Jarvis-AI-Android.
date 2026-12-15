@@ -267,6 +267,21 @@ a = a.replace(
     '        if (JarvisAccessibilityService.activeService == null) {\n            reply("Cross-app screen control is disabled to protect banking and payment apps.")\n            return\n        }',
     '        reply("Cross-app screen control is disabled to protect banking and payment apps.")\n        return'
 )
+
+# Replace complete screen-control branches so no hidden/dead code retains access paths.
+tap_start = a.find('            lower.startsWith("tap ")')
+ask_start = a.find('            lower.startsWith("ask ")', tap_start)
+if tap_start >= 0 and ask_start > tap_start:
+    a = a[:tap_start] + '''            lower.startsWith("tap ") || lower.startsWith("click ") ->
+                reply("Screen-control commands are disabled to protect banking and payment apps.")
+            lower.startsWith("type ") ->
+                reply("Typing into other apps is disabled to protect your privacy.")
+''' + a[ask_start:]
+helper_start = a.find('    private fun confirmAccessibilityAction(')
+helper_end = a.find('    private fun confirmWhatsAppDraft(', helper_start)
+if helper_start >= 0 and helper_end > helper_start:
+    a = a[:helper_start] + a[helper_end:]
+
 activity.write_text(a)
 
 layout = root / "res/layout/activity_main.xml"
