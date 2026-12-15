@@ -299,12 +299,17 @@ print("Financial privacy hardening applied: Accessibility Service removed; no cr
 print("ULTRON 2.1 foreground wake service integrated.")
 
 
-# Installable side-by-side test build: use a distinct package ID so an older
-# ULTRON/JARVIS debug build with a different signing key cannot block installation.
+# Installable side-by-side test build: separate application ID avoids
+# conflicts with older builds signed by another debug key.
 gradle_file = root.parent.parent / "build.gradle.kts"
-gradle_text = gradle_file.read_text()
-gradle_text = re.sub(r'applicationId\\s*=\\s*"[^"]+"', 'applicationId = "com.jarvisai.mobile.ultrontest"', gradle_text, count=1)
-gradle_text = re.sub(r'versionCode\\s*=\\s*\\d+', 'versionCode = 3', gradle_text, count=1)
-gradle_text = re.sub(r'versionName\\s*=\\s*"[^"]+"', 'versionName = "1.2-test"', gradle_text, count=1)
-gradle_file.write_text(gradle_text)
-print("Separate-install test package configured: com.jarvisai.mobile.ultrontestest")
+gradle_lines = gradle_file.read_text().splitlines()
+for i, line in enumerate(gradle_lines):
+    stripped = line.strip()
+    if stripped.startswith('applicationId ='):
+        gradle_lines[i] = '        applicationId = "com.jarvisai.mobile.ultrontest"'
+    elif stripped.startswith('versionCode ='):
+        gradle_lines[i] = '        versionCode = 3'
+    elif stripped.startswith('versionName ='):
+        gradle_lines[i] = '        versionName = "1.2-test"'
+gradle_file.write_text("\\n".join(gradle_lines) + "\\n")
+print("Separate-install test package configured: com.jarvisai.mobile.ultrontest")
