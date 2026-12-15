@@ -69,7 +69,7 @@ jobs:
                               break
                   source = source[:co] + config + source[co_close + 1:]
               else:
-                  source = source[:closing] + "    " + config + "\\n" + source[closing:]
+                  source = source[:closing] + "    " + config + chr(10) + source[closing:]
               path.write_text(source)
               print(f"Configured Java 17 in {path}")
           PY
