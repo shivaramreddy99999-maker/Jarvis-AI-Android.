@@ -86,18 +86,40 @@ class UltronVoiceService : Service() {
             recognizer = SpeechRecognizer.createSpeechRecognizer(this)
             recognizer?.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {}
-                override fun onBeginningOfSpeech() {}
+                override fun onBeginningOfSpeech() {
+                    updateNotification("Microphone detected speech. Listening for Hey ULTRON…")
+                }
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {}
-                override fun onError(error: Int) { listenAgain(900) }
+                override fun onError(error: Int) {
+                    val detail = when (error) {
+                        SpeechRecognizer.ERROR_AUDIO -> "Audio recording error"
+                        SpeechRecognizer.ERROR_CLIENT -> "Speech recognizer client error"
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission is missing"
+                        SpeechRecognizer.ERROR_NETWORK -> "Speech service network error"
+                        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Speech service timed out"
+                        SpeechRecognizer.ERROR_NO_MATCH -> "No speech recognized"
+                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Speech recognizer busy"
+                        SpeechRecognizer.ERROR_SERVER -> "Speech service server error"
+                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No speech detected"
+                        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> "Selected language is not supported"
+                        SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> "Selected language is unavailable"
+                        else -> "Speech recognition error $error"
+                    }
+                    updateNotification("$detail. Retrying…")
+                    listenAgain(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1800 else 1000)
+                }
                 override fun onPartialResults(partialResults: Bundle?) {}
                 override fun onEvent(eventType: Int, params: Bundle?) {}
                 override fun onResults(results: Bundle?) {
                     val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()?.trim().orEmpty()
                     if (spoken.isNotBlank()) processSpeech(spoken)
-                    else listenAgain()
+                    else {
+                        updateNotification("Speech service returned no words. Retrying…")
+                        listenAgain()
+                    }
                 }
             })
             val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -108,8 +130,12 @@ class UltronVoiceService : Service() {
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
             }
             recognizer?.startListening(speechIntent)
-        } catch (_: Exception) {
-            listenAgain(1500)
+        } catch (e: SecurityException) {
+            updateNotification("Microphone permission denied. Enable it in Android app settings.")
+            listenAgain(2500)
+        } catch (e: Exception) {
+            updateNotification("Could not start speech recognition: ${e.javaClass.simpleName}")
+            listenAgain(2500)
         }
     }
 
@@ -126,7 +152,10 @@ class UltronVoiceService : Service() {
                     updateNotification("Wake phrase heard. Say your command now.")
                     listenAgain(250)
                 }
-            } else listenAgain()
+            } else {
+                updateNotification("Heard: $text · Say Hey ULTRON to wake me.")
+                listenAgain()
+            }
             return
         }
         waitingForCommand = false
