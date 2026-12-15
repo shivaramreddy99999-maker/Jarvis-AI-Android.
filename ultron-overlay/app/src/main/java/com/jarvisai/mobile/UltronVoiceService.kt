@@ -13,6 +13,7 @@ class UltronVoiceService : Service() {
     companion object {
         const val ACTION_START = "com.jarvisai.mobile.START_WAKE_LISTENING"
         const val ACTION_STOP = "com.jarvisai.mobile.STOP_WAKE_LISTENING"
+        const val ACTION_COMMAND = "com.jarvisai.mobile.ULTRON_VOICE_COMMAND"
         private const val CHANNEL = "ultron_voice"
         private const val NOTIFICATION_ID = 2402
     }
@@ -115,9 +116,9 @@ class UltronVoiceService : Service() {
     private fun processSpeech(text: String) {
         val normalized = text.lowercase(Locale.ROOT).trim()
         if (!waitingForCommand) {
-            val wake = normalized.indexOf("hey ultron")
-            if (wake >= 0) {
-                val rest = text.substring(wake + "hey ultron".length).trim()
+            val wakeMatch = Regex("\\bhey\\s+ultra[nm]?\\b").find(normalized)
+            if (wakeMatch != null) {
+                val rest = text.substring((wakeMatch.range.last + 1).coerceAtMost(text.length)).trim()
                 if (rest.isNotBlank()) {
                     notifyCommand(rest)
                 } else {
@@ -137,6 +138,7 @@ class UltronVoiceService : Service() {
 
     private fun notifyCommand(command: String) {
         waitingForCommand = false
+        sendBroadcast(Intent(ACTION_COMMAND).setPackage(packageName).putExtra("ultron_voice_command", command))
         val manager = getSystemService(NotificationManager::class.java)
         manager.notify(NOTIFICATION_ID + 1, notification("Command heard: $command · Tap to review and continue", command))
         updateNotification("Command received. Tap the ULTRON notification to continue.")
