@@ -1,6 +1,7 @@
 package com.jarvisai.mobile
 
 import android.app.*
+import android.media.AudioManager
 import android.content.Intent
 import android.os.*
 import android.speech.RecognitionListener
@@ -23,6 +24,12 @@ class UltronVoiceService : Service() {
     private var waitingForCommand = false
     private var localeTag = "en-US"
     private var alive = false
+
+    private fun isCallAudioActive(): Boolean {
+        val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+        return audio.mode == AudioManager.MODE_IN_CALL ||
+            audio.mode == AudioManager.MODE_IN_COMMUNICATION
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -76,6 +83,11 @@ class UltronVoiceService : Service() {
 
     private fun startRecognition() {
         if (!alive) return
+        if (isCallAudioActive()) {
+            updateNotification("Voice listening paused during your call. It will resume afterward.")
+            listenAgain(2500)
+            return
+        }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             updateNotification("Speech recognition is unavailable on this phone.")
             stopListeningService()
@@ -93,6 +105,11 @@ class UltronVoiceService : Service() {
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {}
                 override fun onError(error: Int) {
+                    if (isCallAudioActive()) {
+                        updateNotification("Voice listening paused during your call.")
+                        listenAgain(2500)
+                        return
+                    }
                     val detail = when (error) {
                         SpeechRecognizer.ERROR_AUDIO -> "Audio recording error"
                         SpeechRecognizer.ERROR_CLIENT -> "Speech recognizer client error"
@@ -113,6 +130,11 @@ class UltronVoiceService : Service() {
                 override fun onPartialResults(partialResults: Bundle?) {}
                 override fun onEvent(eventType: Int, params: Bundle?) {}
                 override fun onResults(results: Bundle?) {
+                    if (isCallAudioActive()) {
+                        updateNotification("Voice listening paused during your call.")
+                        listenAgain(2500)
+                        return
+                    }
                     val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()?.trim().orEmpty()
                     if (spoken.isNotBlank()) processSpeech(spoken)
