@@ -7,6 +7,7 @@ on:
     paths:
       - ".github/workflows/ultron-2-development.yml"
       - "JARVIS_AI_Android_v1_1_Source.zip"
+      - "ultron-overlay/**"
 
 permissions:
   contents: read
@@ -188,6 +189,13 @@ jobs:
               layout.write_text(ui)
           print("Applied ULTRON 2.0 foreground command and app-integration updates.")
           PY
+
+      - name: Integrate ULTRON 2.1 persistent wake-word service
+        run: |
+          cp -R ultron-overlay/app/src/main/. "$PROJECT_DIR/app/src/main/"
+          python3 ultron-overlay/apply.py "$PROJECT_DIR"
+          grep -q 'UltronVoiceService' "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+          grep -q 'startForegroundService' "$PROJECT_DIR/app/src/main/java/com/jarvisai/mobile/MainActivity.kt"
 
       - name: Build baseline debug APK
         run: |
