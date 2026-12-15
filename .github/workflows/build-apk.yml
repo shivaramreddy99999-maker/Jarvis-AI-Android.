@@ -1,4 +1,4 @@
-name: Build JARVIS AI APK
+name: Build ULTRON APK
 
 on:
   workflow_dispatch:
@@ -78,9 +78,14 @@ jobs:
           PROJECT_DIR=$(dirname "$(find extracted -name settings.gradle.kts | head -n 1)")
           cd "$PROJECT_DIR"
           gradle assembleDebug
+      - name: Rename APK to Ultron.apk
+        run: |
+          APK_PATH=$(find extracted -path '*/app/build/outputs/apk/debug/*.apk' -type f | head -n 1)
+          test -n "$APK_PATH"
+          cp "$APK_PATH" "$GITHUB_WORKSPACE/Ultron.apk"
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-AI-APK
-          path: extracted/**/app/build/outputs/apk/debug/*.apk
+          name: ULTRON-APK
+          path: Ultron.apk
           if-no-files-found: error
