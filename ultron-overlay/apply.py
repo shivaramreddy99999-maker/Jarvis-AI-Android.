@@ -311,5 +311,5 @@ for i, line in enumerate(gradle_lines):
         gradle_lines[i] = '        versionCode = 3'
     elif stripped.startswith('versionName ='):
         gradle_lines[i] = '        versionName = "1.2-test"'
-gradle_file.write_text("\\n".join(gradle_lines) + "\\n")
+gradle_file.write_text("\n".join(gradle_lines) + "\n")
 print("Separate-install test package configured: com.jarvisai.mobile.ultrontest")
