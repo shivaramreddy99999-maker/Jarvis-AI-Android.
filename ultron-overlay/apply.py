@@ -223,4 +223,62 @@ if contact_permission not in manifest_text:
 manifest.write_text(manifest_text)
 print("Added contact lookup and user-approved WhatsApp/call flows.")
 
+
+# Financial privacy hardening: do not register an Accessibility Service.
+manifest = root / "AndroidManifest.xml"
+m = manifest.read_text()
+import re
+m, removed = re.subn(
+    r'\s*<service\s+android:name="\.JarvisAccessibilityService".*?</service>',
+    '',
+    m,
+    count=1,
+    flags=re.S
+)
+manifest.write_text(m)
+
+# Remove UI entry points for broad cross-app screen reading/control.
+activity = root / "java/com/jarvisai/mobile/MainActivity.kt"
+a = activity.read_text()
+a = re.sub(
+    r'\s*findViewById<Button>\(R\.id\.accessibilityButton\)\.setOnClickListener\s*\{\s*startActivity\(Intent\(android\.provider\.Settings\.ACTION_ACCESSIBILITY_SETTINGS\)\)\s*\}',
+    '',
+    a,
+    count=1,
+    flags=re.S
+)
+a = a.replace(
+    'reply("Enable JARVIS screen-control permission in Android Accessibility settings first.")',
+    'reply("Cross-app screen control is disabled to protect banking and payment apps.")'
+)
+a = a.replace(
+    'lower.startsWith("tap ") || lower.startsWith("click ") -> {',
+    'lower.startsWith("tap ") || lower.startsWith("click ") -> {\n                reply("Screen-control commands are disabled for your privacy.")\n            }\n            /* disabled financial-risk screen automation */\n            false -> {'
+)
+a = a.replace(
+    'lower.startsWith("type ") -> {',
+    'lower.startsWith("type ") -> {\n                reply("Typing into other apps is disabled for your privacy.")\n            }\n            /* disabled financial-risk text injection */\n            false -> {'
+)
+a = a.replace(
+    'if (continuousListening && JarvisAccessibilityService.activeService != null) {',
+    'if (continuousListening) {'
+)
+a = a.replace(
+    '        if (JarvisAccessibilityService.activeService == null) {\n            reply("Cross-app screen control is disabled to protect banking and payment apps.")\n            return\n        }',
+    '        reply("Cross-app screen control is disabled to protect banking and payment apps.")\n        return'
+)
+activity.write_text(a)
+
+layout = root / "res/layout/activity_main.xml"
+if layout.exists():
+    ui = layout.read_text()
+    ui = re.sub(r'\s*<Button\s+android:id="@\+id/accessibilityButton"[^>]*/>', '', ui, count=1)
+    layout.write_text(ui)
+
+# Remove the unused service source so it cannot accidentally be re-enabled by a future manifest edit.
+service = root / "java/com/jarvisai/mobile/JarvisAccessibilityService.kt"
+if service.exists():
+    service.unlink()
+print("Financial privacy hardening applied: Accessibility Service removed; no cross-app screen reading or text injection.")
+
 print("ULTRON 2.1 foreground wake service integrated.")
