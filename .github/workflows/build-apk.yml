@@ -14,7 +14,11 @@ jobs:
     steps:
       - name: Checkout project
         uses: actions/checkout@v4
-
+  
+      - name: Fix Android XML attribute
+        run: |
+          find extracted -name activity_main.xml -exec sed -i 's/android:hintTextColor/android:textColorHint/g' {} +
+          
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
