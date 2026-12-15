@@ -89,4 +89,138 @@ decl = '        <service android:name=".UltronVoiceService" android:exported="fa
 if ".UltronVoiceService" not in m:
     m = m.replace('        <activity\n', decl + '        <activity\n', 1)
 manifest.write_text(m)
+
+# ULTRON 2.2: contact-aware calling and WhatsApp drafts with explicit approval.
+source = main.read_text()
+if "private fun findContactNumbers" not in source:
+    old_wa = '''            val message = command.substring(waPrefix.length).trim()
+            if (message.isNotBlank()) confirmWhatsAppDraft(message)
+            else reply("Please include the message text.")'''
+    new_wa = '''            val payload = command.substring(waPrefix.length).trim()
+            val recipientMatch = Regex("(?i)^(.+?)\\\\s+saying\\\\s+(.+)$").find(payload)
+            if (recipientMatch != null) {
+                confirmWhatsAppToContact(recipientMatch.groupValues[1].trim(), recipientMatch.groupValues[2].trim())
+            } else if (payload.isNotBlank()) confirmWhatsAppDraft(payload)
+            else reply("Say WhatsApp message to a contact saying your message, or dictate the message and choose a recipient.")
+'''
+    if old_wa not in source: raise SystemExit("WhatsApp command block did not match expected source")
+    source = source.replace(old_wa, new_wa, 1)
+    source = source.replace(
+        '''            lower.startsWith("play ") && (lower.contains("spotify") || lower.contains("on spotify")) ->
+                openSpotifySearch(command)''',
+        '''            lower.startsWith("play ") && (lower.contains("youtube") || lower.contains("on youtube")) ->
+                openYouTubeSearch(command.replace(Regex("(?i)^play\\\\s+"), "").replace(Regex("(?i)\\\\s+(on\\\\s+)?youtube$"), ""))
+            lower.startsWith("play ") ->
+                openSpotifySearch(command)'''
+    )
+    source = source.replace(
+        '                confirmDial(command.substringAfter("call ").trim())',
+        '                confirmCallContact(command.substringAfter("call ").trim())',
+        1
+    )
+    marker = '    private fun confirmDial(rawNumber: String) {'
+    helpers = r'''    private fun findContactNumbers(query: String): List<Pair<String, String>> {
+        val found = mutableListOf<Pair<String, String>>()
+        val uri = android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI
+        val projection = arrayOf(
+            android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+            android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER
+        )
+        contentResolver.query(uri, projection,
+            android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " LIKE ?",
+            arrayOf("%$query%"),
+            android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC"
+        )?.use { cursor ->
+            val nameCol = cursor.getColumnIndexOrThrow(android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+            val numberCol = cursor.getColumnIndexOrThrow(android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER)
+            while (cursor.moveToNext() && found.size < 8) {
+                val name = cursor.getString(nameCol) ?: continue
+                val number = cursor.getString(numberCol) ?: continue
+                if (found.none { it.second == number }) found.add(Pair(name, number))
+            }
+        }
+        return found
+    }
+
+    private fun ensureContactsPermission(): Boolean {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) return true
+        ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.READ_CONTACTS), 12)
+        reply("Please allow Contacts access, then repeat that command.")
+        return false
+    }
+
+    private fun confirmCallContact(nameOrNumber: String) {
+        if (nameOrNumber.matches(Regex("[+0-9() -]{3,}"))) {
+            confirmDial(nameOrNumber)
+            return
+        }
+        if (!ensureContactsPermission()) return
+        val matches = findContactNumbers(nameOrNumber)
+        if (matches.isEmpty()) {
+            reply("I couldn't find " + nameOrNumber + " in your contacts. Try saying the phone number instead.")
+            return
+        }
+        val choices = matches.map { it.first + " — " + it.second }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Choose contact")
+            .setItems(choices) { _, which -> confirmDial(matches[which].second, matches[which].first) }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun confirmWhatsAppToContact(name: String, message: String) {
+        if (!ensureContactsPermission()) return
+        val matches = findContactNumbers(name)
+        if (matches.isEmpty()) {
+            reply("I couldn't find " + name + " in your contacts. Say WhatsApp message followed by the text to choose a recipient in WhatsApp.")
+            return
+        }
+        val choices = matches.map { it.first + " — " + it.second }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Choose WhatsApp recipient")
+            .setItems(choices) { _, which -> confirmWhatsAppToNumber(matches[which].second, message) }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun confirmWhatsAppToNumber(rawNumber: String, message: String) {
+        val number = rawNumber.replace(Regex("[^+0-9]"), "")
+        AlertDialog.Builder(this)
+            .setTitle("Approve WhatsApp message")
+            .setMessage("Open WhatsApp chat for " + number + " with this message ready to review?\n\n" + message)
+            .setNegativeButton("Cancel") { _, _ -> reply("WhatsApp message cancelled.") }
+            .setPositiveButton("Continue") { _, _ ->
+                try {
+                    val url = "https://wa.me/" + number.replace("+", "") + "?text=" + Uri.encode(message)
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    reply("WhatsApp opened with your message. Review it and press Send yourself.")
+                } catch (_: Exception) {
+                    reply("Could not open that WhatsApp chat.")
+                }
+            }.show()
+    }
+
+'''
+    if marker not in source: raise SystemExit("Call method insertion point not found")
+    source = source.replace(marker, helpers + marker, 1)
+    source = source.replace(
+        '    private fun confirmDial(rawNumber: String) {',
+        '    private fun confirmDial(rawNumber: String, contactName: String? = null) {',
+        1
+    )
+    source = source.replace(
+        '.setMessage("Open the phone dialer with this number?\\n\\n$number")',
+        '.setMessage("Open the phone dialer for " + (contactName ?: number) + "?\\n\\n" + number)',
+        1
+    )
+    main.write_text(source)
+
+manifest = root / "AndroidManifest.xml"
+manifest_text = manifest.read_text()
+contact_permission = '<uses-permission android:name="android.permission.READ_CONTACTS" />'
+if contact_permission not in manifest_text:
+    manifest_text = manifest_text.replace(
+        '<uses-permission android:name="android.permission.RECORD_AUDIO" />',
+        '<uses-permission android:name="android.permission.RECORD_AUDIO" />\n    ' + contact_permission,
+        1
+    )
+manifest.write_text(manifest_text)
+print("Added contact lookup and user-approved WhatsApp/call flows.")
+
 print("ULTRON 2.1 foreground wake service integrated.")
