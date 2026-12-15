@@ -9,60 +9,75 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout project
         uses: actions/checkout@v4
-
       - name: Set up Java
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-
       - name: Extract Android project
         run: |
           mkdir extracted
           unzip -q JARVIS_AI_Android_v1_1_Source.zip -d extracted
-          find extracted -name settings.gradle.kts
-
       - name: Fix Android XML attribute
         run: |
           find extracted -name activity_main.xml -exec sed -i 's/android:hintTextColor/android:textColorHint/g' {} +
-
       - name: Align Java and Kotlin JVM targets
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
 
           candidates = list(Path("extracted").glob("**/app/build.gradle.kts"))
           if not candidates:
               raise SystemExit("Could not find app/build.gradle.kts")
           for path in candidates:
               source = path.read_text()
-              android = re.search(r'android\\s*\\{', source)
-              if not android:
+              start = source.find("android {")
+              if start < 0:
                   raise SystemExit(f"Could not find android block in {path}")
-              block = re.search(r'compileOptions\\s*\\{.*?\\}', source, re.S)
+              opening = source.find("{", start)
+              depth = 0
+              closing = -1
+              for i in range(opening, len(source)):
+                  if source[i] == "{":
+                      depth += 1
+                  elif source[i] == "}":
+                      depth -= 1
+                      if depth == 0:
+                          closing = i
+                          break
+              if closing < 0:
+                  raise SystemExit(f"Unclosed android block in {path}")
               config = """compileOptions {
                   sourceCompatibility = JavaVersion.VERSION_17
                   targetCompatibility = JavaVersion.VERSION_17
               }"""
-              if block:
-                  source = source[:block.start()] + config + source[block.end():]
+              co = source.find("compileOptions", opening, closing)
+              if co >= 0:
+                  co_open = source.find("{", co)
+                  d = 0
+                  co_close = -1
+                  for i in range(co_open, closing + 1):
+                      if source[i] == "{":
+                          d += 1
+                      elif source[i] == "}":
+                          d -= 1
+                          if d == 0:
+                              co_close = i
+                              break
+                  source = source[:co] + config + source[co_close + 1:]
               else:
-                  source = source[:android.end()] + "\\n    " + config + source[android.end():]
+                  source = source[:closing] + "    " + config + "\\n" + source[closing:]
               path.write_text(source)
               print(f"Configured Java 17 in {path}")
           PY
-
       - name: Build APK
         run: |
           PROJECT_DIR=$(dirname "$(find extracted -name settings.gradle.kts | head -n 1)")
           cd "$PROJECT_DIR"
           gradle assembleDebug
-
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
