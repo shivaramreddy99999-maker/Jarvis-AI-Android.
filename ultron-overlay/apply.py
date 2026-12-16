@@ -97,11 +97,8 @@ if "private fun confirmWhatsAppToContact" not in source:
             if (message.isNotBlank()) confirmWhatsAppDraft(message)
             else reply("Please include the message text.")'''
     new_wa = '''            val payload = command.substring(waPrefix.length).trim()
-            val recipientMatch = Regex("(?i)^(.+?)\\\\s+saying\\\\s+(.+)$").find(payload)
-            if (recipientMatch != null) {
-                confirmWhatsAppToContact(recipientMatch.groupValues[1].trim(), recipientMatch.groupValues[2].trim())
-            } else if (payload.isNotBlank()) confirmWhatsAppDraft(payload)
-            else reply("Say WhatsApp message to a contact saying your message, or dictate the message and choose a recipient.")
+            if (payload.isNotBlank()) showMessageSuggestions(payload)
+            else reply("Please include the message text. WhatsApp will let you choose the recipient before you send.")
 '''
     if old_wa not in source: raise SystemExit("WhatsApp command block did not match expected source")
     source = source.replace(old_wa, new_wa, 1)
