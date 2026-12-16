@@ -197,6 +197,20 @@ if "private fun confirmWhatsAppToContact" not in source:
     }
 
 '''
+    # Avoid duplicate Kotlin declarations when the base project already has
+    # a contact lookup helper; the previous guard skipped all new helpers in
+    # that case, leaving confirmWhatsAppToContact unresolved.
+    if "private fun findContactNumbers" in source:
+        hs = helpers.find("    private fun findContactNumbers(")
+        he = helpers.find("    private fun ensureContactsPermission(", hs)
+        if hs >= 0 and he > hs:
+            helpers = helpers[:hs] + helpers[he:]
+    if "private fun ensureContactsPermission" in source:
+        hs = helpers.find("    private fun ensureContactsPermission(")
+        he = helpers.find("    private fun confirmCallContact(", hs)
+        if hs >= 0 and he > hs:
+            helpers = helpers[:hs] + helpers[he:]
+
     if marker in source:
         source = source.replace(marker, helpers + marker, 1)
     elif '    private fun confirmWhatsAppDraft(' in source:
