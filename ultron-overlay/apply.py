@@ -468,22 +468,22 @@ if "private fun showMessageSuggestions(" not in source:
                 android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
         }
         val options = arrayOf("Keep original", "Friendly", "Polite", "Professional", "Shorter")
-        val layout = LinearLayout(this).apply {
+        val layout = android.widget.LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(48, 12, 48, 8)
             addView(editor)
-            val note = TextView(this@MainActivity).apply {
+            val note = android.widget.TextView(this@MainActivity).apply {
                 text = "Choose a tone to get a suggested draft, then edit it before continuing."
                 textSize = 13f
                 setPadding(0, 12, 0, 8)
             }
             addView(note)
-            val choices = RadioGroup(this@MainActivity).apply {
+            val choices = android.widget.RadioGroup(this@MainActivity).apply {
                 orientation = RadioGroup.VERTICAL
             }
             options.forEachIndexed { index, label ->
-                choices.addView(RadioButton(this@MainActivity).apply {
-                    id = View.generateViewId()
+                choices.addView(android.widget.RadioButton(this@MainActivity).apply {
+                    id = android.view.View.generateViewId()
                     text = label
                     tag = index
                     if (index == 0) isChecked = true
