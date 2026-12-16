@@ -448,6 +448,91 @@ if start >= 0 and end > start:
 
 activity.write_text(source)
 
+
+# ULTRON messaging composer: offer editable tone suggestions before handing
+# a WhatsApp draft to the existing explicit-approval flow. These are offline
+# starter suggestions; no message is sent automatically and no cloud AI is implied.
+activity = root / "java/com/jarvisai/mobile/MainActivity.kt"
+source = activity.read_text()
+if "private fun showMessageSuggestions(" not in source:
+    method = r"""
+    private fun showMessageSuggestions(original: String) {
+        val editor = EditText(this).apply {
+            setText(original)
+            setSelection(text.length)
+            hint = "Edit your message"
+            minLines = 2
+            maxLines = 5
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        }
+        val options = arrayOf("Keep original", "Friendly", "Polite", "Professional", "Shorter")
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 12, 48, 8)
+            addView(editor)
+            val note = TextView(this@MainActivity).apply {
+                text = "Choose a tone to get a suggested draft, then edit it before continuing."
+                textSize = 13f
+                setPadding(0, 12, 0, 8)
+            }
+            addView(note)
+            val choices = RadioGroup(this@MainActivity).apply {
+                orientation = RadioGroup.VERTICAL
+            }
+            options.forEachIndexed { index, label ->
+                choices.addView(RadioButton(this@MainActivity).apply {
+                    id = View.generateViewId()
+                    text = label
+                    tag = index
+                    if (index == 0) isChecked = true
+                })
+            }
+            addView(choices)
+            choices.setOnCheckedChangeListener { group, checkedId ->
+                val selected = group.findViewById<RadioButton>(checkedId)?.tag as? Int ?: 0
+                val raw = original.trim().replace(Regex("\\s+"), " ")
+                val suggested = when (selected) {
+                    1 -> if (raw.startsWith("Hey", true) || raw.startsWith("Hi", true)) raw else "Hey! $raw"
+                    2 -> if (raw.contains("please", true) || raw.contains("thank you", true)) raw else "Could you please $raw"
+                    3 -> if (raw.startsWith("Hello", true)) raw else "Hello, $raw"
+                    4 -> raw.replace(Regex("[.!?]+$"), "").take(140).let { if (it.isBlank()) raw else it }
+                    else -> original
+                }
+                editor.setText(suggested)
+                editor.setSelection(editor.text.length)
+            }
+        }
+        AlertDialog.Builder(this)
+            .setTitle("ULTRON text suggestions")
+            .setView(layout)
+            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Use draft") { _, _ ->
+                val chosen = editor.text.toString().trim()
+                if (chosen.isNotBlank()) confirmWhatsAppDraft(chosen)
+                else reply("The message is empty.")
+            }
+            .setPositiveButton("Continue") { _, _ ->
+                val chosen = editor.text.toString().trim()
+                if (chosen.isNotBlank()) confirmWhatsAppDraft(chosen)
+                else reply("The message is empty.")
+            }
+            .show()
+    }
+
+"""
+    marker = "    private fun confirmWhatsAppDraft("
+    if marker not in source:
+        raise SystemExit("WhatsApp draft method not found; refusing to patch messaging suggestions blindly.")
+    source = source.replace(marker, method + marker, 1)
+    source = source.replace("confirmWhatsAppDraft(selfWhatsApp.groupValues[1].trim())",
+                            "showMessageSuggestions(selfWhatsApp.groupValues[1].trim())", 1)
+    source = source.replace("confirmWhatsAppDraft(payload)",
+                            "showMessageSuggestions(payload)", 1)
+    activity.write_text(source)
+    print("Offline editable messaging tone suggestions added before WhatsApp approval.")
+
 # Explicit package visibility for the supported apps; this is not broad package access.
 manifest = root / "AndroidManifest.xml"
 m = manifest.read_text()
