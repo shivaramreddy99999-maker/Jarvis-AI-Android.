@@ -199,8 +199,10 @@ if "private fun findContactNumbers" not in source:
 '''
     if marker in source:
         source = source.replace(marker, helpers + marker, 1)
+    elif '    private fun confirmWhatsAppDraft(' in source:
+        source = source.replace('    private fun confirmWhatsAppDraft(', helpers + '    private fun confirmWhatsAppDraft(', 1)
     else:
-        print("Contact-call helper insertion skipped: source uses a different call handler; keeping safe existing command flow.")
+        raise SystemExit("Neither contact helper insertion point nor WhatsApp draft method was found; refusing to create a broken build.")
     source = source.replace(
         '    private fun confirmDial(rawNumber: String) {',
         '    private fun confirmDial(rawNumber: String, contactName: String? = null) {',
