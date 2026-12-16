@@ -86,6 +86,14 @@ jobs:
               path.write_text(source)
               print(f"Configured Java 17 in {path}")
           PY
+      - name: Apply ULTRON command and privacy fixes
+        run: |
+          PROJECT_DIR=$(dirname "$(find extracted -name settings.gradle.kts | head -n 1)")
+          cp -R ultron-overlay/app/src/main/. "$PROJECT_DIR/app/src/main/"
+          python3 ultron-overlay/apply.py "$PROJECT_DIR"
+          grep -q 'selfWhatsApp' "$PROJECT_DIR/app/src/main/java/com/jarvisai/mobile/MainActivity.kt"
+          grep -q 'ultronCommandReceiver' "$PROJECT_DIR/app/src/main/java/com/jarvisai/mobile/MainActivity.kt"
+          grep -q 'UltronVoiceService' "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
       - name: Build APK
         run: |
           PROJECT_DIR=$(dirname "$(find extracted -name settings.gradle.kts | head -n 1)")
