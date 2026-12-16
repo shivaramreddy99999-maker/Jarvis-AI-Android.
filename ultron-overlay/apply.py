@@ -118,7 +118,7 @@ if "private fun findContactNumbers" not in source:
         '                confirmCallContact(command.substringAfter("call ").trim())',
         1
     )
-    marker = '    private fun confirmDial(rawNumber: String) {'
+    marker = '    private fun confirmDial('
     helpers = r'''    private fun findContactNumbers(query: String): List<Pair<String, String>> {
         val found = mutableListOf<Pair<String, String>>()
         val uri = android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI
