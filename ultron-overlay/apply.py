@@ -92,7 +92,7 @@ manifest.write_text(m)
 
 # ULTRON 2.2: contact-aware calling and WhatsApp drafts with explicit approval.
 source = main.read_text()
-if "private fun findContactNumbers" not in source:
+if "private fun confirmWhatsAppToContact" not in source:
     old_wa = '''            val message = command.substring(waPrefix.length).trim()
             if (message.isNotBlank()) confirmWhatsAppDraft(message)
             else reply("Please include the message text.")'''
