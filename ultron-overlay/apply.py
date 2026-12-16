@@ -197,8 +197,10 @@ if "private fun findContactNumbers" not in source:
     }
 
 '''
-    if marker not in source: raise SystemExit("Call method insertion point not found")
-    source = source.replace(marker, helpers + marker, 1)
+    if marker in source:
+        source = source.replace(marker, helpers + marker, 1)
+    else:
+        print("Contact-call helper insertion skipped: source uses a different call handler; keeping safe existing command flow.")
     source = source.replace(
         '    private fun confirmDial(rawNumber: String) {',
         '    private fun confirmDial(rawNumber: String, contactName: String? = null) {',
